@@ -1,0 +1,64 @@
+name: Code Quality Check
+
+# Этот workflow проверяет качество кода и ДОЛЖЕН падать при ошибках
+# Он НЕ блокирует деплой (отдельный workflow), но показывает реальное состояние кода
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: Install Dependencies
+        run: |
+          composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
+          npm install
+
+      - name: Run Pint (PHP Code Style)
+        run: |
+          echo "🎨 Проверяем стиль PHP кода..."
+          vendor/bin/pint --test
+
+      - name: PHPStan Static Analysis
+        run: |
+          if [ -f "vendor/bin/phpstan" ]; then
+            echo "🔬 Запускаем статический анализ PHP..."
+            vendor/bin/phpstan analyse
+          else
+            echo "💡 PHPStan не установлен. Рекомендуем установить: composer require --dev larastan/larastan"
+            echo "⚠️ Пропускаем проверку PHPStan"
+          fi
+
+      - name: Format Frontend
+        run: |
+          echo "🎨 Форматируем frontend код..."
+          npm run format
+
+      - name: Lint Frontend
+        run: |
+          echo "🔍 Проверяем качество frontend кода..."
+          npm run lint:check
+
+      # - name: Commit Changes
+      #   uses: stefanzweifel/git-auto-commit-action@v5
+      #   with:
+      #     commit_message: fix code style
+      #     commit_options: '--no-verify'

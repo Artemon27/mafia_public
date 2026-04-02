@@ -1,0 +1,174 @@
+# Production Laravel Docker Setup
+# Optimized for security, performance, and scalability
+
+services:
+  # ==========================================================================
+  # PHP-FPM Service (Application Layer) - Production
+  # ==========================================================================
+  app:
+    build:
+      context: .
+      dockerfile: .docker/app/Dockerfile
+      target: production
+      args:
+        WWWGROUP: ${WWWGROUP:-1000}
+        WWWUSER: ${WWWUSER:-1000}
+    restart: always
+    working_dir: /var/www/html
+    user: "${WWWUSER:-1000}:${WWWGROUP:-1000}"
+    volumes:
+      - .:/var/www/html:delegated
+    environment:
+      - CONTAINER_ROLE=app
+    networks:
+      - laravel_network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-v"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ==========================================================================
+  # Nginx Service (Web Layer) - Production
+  # ==========================================================================
+  nginx:
+    build:
+      context: .
+      dockerfile: .docker/nginx/Dockerfile
+    restart: always
+    ports:
+      - "${APP_PORT:-8085}:80"
+    volumes:
+      - .:/var/www/html:ro
+    networks:
+      - laravel_network
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ==========================================================================
+  # Supervisor Service - Production (Queue + Scheduler Management)
+  # ==========================================================================
+  supervisor:
+    build:
+      context: .
+      dockerfile: .docker/app/Dockerfile.supervisor
+      target: production
+      args:
+        WWWGROUP: ${WWWGROUP:-1000}
+        WWWUSER: ${WWWUSER:-1000}
+    restart: always
+    working_dir: /var/www/html
+    user: "${WWWUSER:-1000}:${WWWGROUP:-1000}"
+    volumes:
+      - .:/var/www/html:delegated
+    environment:
+      - CONTAINER_ROLE=supervisor
+      - SUPERVISOR_QUEUE_WORKERS=${SUPERVISOR_QUEUE_WORKERS:-3}
+    networks:
+      - laravel_network
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+    healthcheck:
+      test: ["CMD", "supervisorctl", "-c", "/etc/supervisord.conf", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ==========================================================================
+  # MySQL Database Service - Production
+  # ==========================================================================
+  mysql:
+    build:
+      context: .docker/mysql
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d
+    networks:
+      - laravel_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${DB_USERNAME}", "-p${DB_PASSWORD}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+
+  # ==========================================================================
+  # Redis Service - Production
+  # ==========================================================================
+  redis:
+    image: redis:8.0-alpine
+    restart: always
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+      --tcp-keepalive 60
+      --timeout 300
+    volumes:
+      - redis_data:/data
+    networks:
+      - laravel_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+# ==========================================================================
+# Named Volumes for Data Persistence
+# ==========================================================================
+volumes:
+  mysql_data:
+    driver: local
+  mysql_logs:
+    driver: local
+  redis_data:
+    driver: local
+  node_modules_cache:
+    driver: local
+
+# ==========================================================================
+# Custom Network
+# ==========================================================================
+networks:
+  laravel_network:
+    driver: bridge
+    name: laravel_production_network

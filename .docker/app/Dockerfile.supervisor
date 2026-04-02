@@ -1,0 +1,108 @@
+# ==============================================================================
+# Laravel Supervisor Container - Modern Architecture
+# Dedicated container for queue workers and scheduler using Supervisor
+# ==============================================================================
+
+ARG PHP_VERSION=8.4
+FROM php:${PHP_VERSION}-cli-alpine AS base
+
+# Install system dependencies
+RUN apk add --no-cache \
+    supervisor \
+    curl \
+    zip \
+    unzip \
+    git \
+    libpng-dev \
+    libjpeg-turbo-dev \
+    freetype-dev \
+    libzip-dev \
+    icu-dev \
+    oniguruma-dev \
+    sqlite-dev \
+    postgresql-dev \
+    mysql-client \
+    su-exec
+
+# Install PHP extensions
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+        pdo_mysql \
+        pdo_pgsql \
+        pdo_sqlite \
+        zip \
+        gd \
+        intl \
+        mbstring \
+        opcache \
+        pcntl \
+        bcmath \
+        exif
+
+# Install Redis extension
+RUN apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
+    && apk del .build-deps
+
+# Install Composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Create application user
+ARG WWWUSER=1005
+ARG WWWGROUP=33
+RUN addgroup -g ${WWWGROUP} -S www-data || true
+RUN adduser -u ${WWWUSER} -G www-data -S -D -H www-data || true
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy PHP configuration (CLI optimized)
+COPY .docker/app/php.ini /usr/local/etc/php/conf.d/laravel.ini
+
+# Copy Supervisor configuration
+COPY .docker/app/supervisor.conf /etc/supervisord.conf
+
+# Create necessary directories
+RUN mkdir -p \
+    /var/log/supervisor \
+    /var/www/html/storage/logs \
+    /var/www/html/bootstrap/cache
+
+# Set environment variables for Supervisor
+ENV SUPERVISOR_QUEUE_WORKERS=2
+
+# ==============================================================================
+# Development Stage
+# ==============================================================================
+FROM base AS development
+
+# Copy entrypoint script
+COPY .docker/app/entrypoint-supervisor.sh /usr/local/bin/entrypoint
+RUN chmod +x /usr/local/bin/entrypoint
+RUN echo '#!/bin/sh' > /usr/local/bin/optimize-composer && \
+    echo 'if [ -f "/var/www/html/composer.json" ]; then' >> /usr/local/bin/optimize-composer && \
+    echo '    cd /var/www/html && composer dump-autoload --optimize --no-scripts --quiet' >> /usr/local/bin/optimize-composer && \
+    echo 'fi' >> /usr/local/bin/optimize-composer && \
+    chmod +x /usr/local/bin/optimize-composer
+
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf", "-n"]
+
+# ==============================================================================
+# Production Stage
+# ==============================================================================
+FROM base AS production
+
+# Copy entrypoint script
+COPY .docker/app/entrypoint-supervisor.sh /usr/local/bin/entrypoint
+RUN chmod +x /usr/local/bin/entrypoint
+RUN echo '#!/bin/sh' > /usr/local/bin/optimize-composer && \
+    echo 'if [ -f "/var/www/html/composer.json" ]; then' >> /usr/local/bin/optimize-composer && \
+    echo '    cd /var/www/html && composer dump-autoload --optimize --no-scripts --quiet' >> /usr/local/bin/optimize-composer && \
+    echo 'fi' >> /usr/local/bin/optimize-composer && \
+    chmod +x /usr/local/bin/optimize-composer
+
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf", "-n"]

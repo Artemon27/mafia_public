@@ -1,0 +1,34 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+Use context7.
+Always Cover by tests, if their not exists.
+Use docker for interactions with project
+Use Laravel 12+ skeleton structure. + React 19 on the front with inertia.
+
+    **Service Providers**: there are no other service providers except AppServiceProvider. Don't create new service providers unless absolutely necessary. Use Laravel 11+ new features, instead. Or, if you really need to create a new service provider, register it in `bootstrap/providers.php` and not `config/app.php` like it used to be before Laravel 11.
+    **Event Listeners**: since Laravel 11, Listeners auto-listen for the events if they are type-hinted correctly.
+    **Console Scheduler**: scheduled commands should be in `routes/console.php` and not `app/Console/Kernel.php` which doesn't exist since Laravel 11.
+    **Middleware**: should be registered in `bootstrap/app.php` and not `app/Http/Kernel.php` which doesn't exist since Laravel 11.
+    **Tailwind**: in new Blade pages, use Tailwind and not Bootstrap. Tailwind is already pre-configured since Laravel 11, with Vite.
+
+No Cascading Deletes in Migrations
+Do not use onDelete('cascade') or cascading delete constraints in database migrations.
+Always handle related deletions manually in code (e.g. via model observers, service layer, or explicit logic in controllers/services).
+
+Business Logic in Services
+Keep controllers thin. All business logic should be extracted into service classes.
+
+Validation in Form Requests
+Mostly Use Laravel Form Request classes to handle input validation.
+Avoid placing validation logic directly inside controllers.
+
+Write Unit Tests
+For every new service or business-critical logic, provide unit tests.
+Use Laravel's built-in testing tools and PHPUnit. Aim for high test coverage, especially around services and validation.
+
+
+
+

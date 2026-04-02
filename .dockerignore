@@ -1,0 +1,61 @@
+# Docker
+.dockerignore
+Dockerfile*
+docker-compose*
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# CI/CD
+.github
+.gitlab-ci.yml
+
+# Documentation
+README.md
+CHANGELOG.md
+*.md
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Laravel
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/logs/*
+!/storage/logs/.gitkeep
+# Environment files (exclude dev, but allow production)
+.env.local
+.env.development
+.env.test
+
+# Testing
+.phpunit.result.cache
+/coverage
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+
+# Build artifacts
+/dist
+/build
+
+# Package managers
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+composer.lock

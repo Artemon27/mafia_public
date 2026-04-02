@@ -1,0 +1,490 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches:
+      - main
+
+# Modern environment configuration
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+# Деплой происходит только при push в main (включая merge PR)
+
+# Global permissions for all jobs
+permissions:
+  contents: read
+  packages: write
+  actions: read
+  id-token: write
+
+jobs:
+  # =======================================================================
+  # Build and Test Job - Modern Laravel 12 Testing
+  # =======================================================================
+  # build-and-test:
+  #   name: Build & Test Laravel 12
+  #   runs-on: ubuntu-latest
+
+  #   # Matrix strategy for testing multiple PHP versions
+  #   strategy:
+  #     matrix:
+  #       php-version: [8.4]
+  #       node-version: [24]
+
+  #   services:
+  #     mysql:
+  #       image: mysql:8.4
+  #       env:
+  #         MYSQL_ROOT_PASSWORD: secret
+  #         MYSQL_DATABASE: testing
+  #         MYSQL_USER: testing
+  #         MYSQL_PASSWORD: secret
+  #       ports:
+  #         - 3306:3306
+  #       options: >-
+  #         --health-cmd="mysqladmin ping"
+  #         --health-interval=10s
+  #         --health-timeout=5s
+  #         --health-retries=5
+
+  #     redis:
+  #       image: redis:8.0-alpine
+  #       ports:
+  #         - 6379:6379
+  #       options: >-
+  #         --health-cmd="redis-cli ping"
+  #         --health-interval=10s
+  #         --health-timeout=5s
+  #         --health-retries=5
+
+  #   steps:
+  #     - name: 🚀 Checkout repository
+  #       uses: actions/checkout@v4
+  #       with:
+  #         fetch-depth: 0
+
+  #     - name: 🐘 Setup PHP ${{ matrix.php-version }}
+  #       uses: shivammathur/setup-php@v2
+  #       with:
+  #         php-version: ${{ matrix.php-version }}
+  #         extensions: bcmath, ctype, fileinfo, json, mbstring, openssl, pdo, pdo_mysql, tokenizer, xml, zip, redis, gd, imagick
+  #         coverage: xdebug
+  #         tools: composer:v2
+
+  #     - name: 📦 Cache Composer dependencies
+  #       uses: actions/cache@v4
+  #       with:
+  #         path: vendor
+  #         key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+  #         restore-keys: |
+  #           ${{ runner.os }}-composer-
+
+  #     - name: 🔧 Install Composer dependencies
+  #       run: composer install --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+
+  #     - name: 📁 Setup Node.js ${{ matrix.node-version }}
+  #       uses: actions/setup-node@v4
+  #       with:
+  #         node-version: ${{ matrix.node-version }}
+  #         cache: 'npm'
+
+  #     - name: 🎨 Install NPM dependencies and build assets
+  #       run: |
+  #         npm ci
+  #         npm run build
+
+  #     - name: 🔐 Create .env.testing
+  #       run: |
+  #         cp .env.example .env.testing
+  #         echo "APP_KEY=" >> .env.testing
+  #         echo "DB_CONNECTION=mysql" >> .env.testing
+  #         echo "DB_HOST=127.0.0.1" >> .env.testing
+  #         echo "DB_PORT=3306" >> .env.testing
+  #         echo "DB_DATABASE=testing" >> .env.testing
+  #         echo "DB_USERNAME=testing" >> .env.testing
+  #         echo "DB_PASSWORD=secret" >> .env.testing
+  #         echo "REDIS_HOST=127.0.0.1" >> .env.testing
+  #         echo "REDIS_PORT=6379" >> .env.testing
+
+  #     - name: 🔑 Generate application key
+  #       run: php artisan key:generate --env=testing
+
+  #     - name: 📋 Directory permissions
+  #       run: |
+  #         chmod -R 755 storage bootstrap/cache
+
+  #     - name: 🗄️ Run database migrations
+  #       run: php artisan migrate --env=testing --force
+
+
+
+
+
+  # =======================================================================
+  # Build Docker Image Job
+  # =======================================================================
+  # build-image:
+  #   name: Build Docker Image
+  #   runs-on: ubuntu-latest
+  #   # needs: build-and-test
+  #   if: github.ref == 'refs/heads/main'
+
+
+
+  #   outputs:
+  #     image: ${{ steps.image.outputs.image }}
+  #     digest: ${{ steps.build.outputs.digest }}
+
+  #   steps:
+  #     - name: 🚀 Checkout repository
+  #       uses: actions/checkout@v4
+
+  #     - name: 🔧 Set up Docker Buildx
+  #       uses: docker/setup-buildx-action@v3
+
+  #     - name: 🔐 Log in to Container Registry
+  #       uses: docker/login-action@v3
+  #       with:
+  #         registry: ${{ env.REGISTRY }}
+  #         username: ${{ github.actor }}
+  #         password: ${{ secrets.GITHUB_TOKEN }}
+
+  #     - name: 🏷️ Extract metadata
+  #       id: meta
+  #       uses: docker/metadata-action@v5
+  #       with:
+  #         images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+  #         tags: |
+  #           type=ref,event=branch
+  #           type=ref,event=pr
+  #           type=sha,prefix={{branch}}-,format=short
+  #           type=raw,value=latest,enable={{is_default_branch}}
+  #         flavor: |
+  #           latest=auto
+  #         labels: |
+  #           org.opencontainers.image.description=Laravel Maffia Application
+
+  #     - name: 🏗️ Copy Env
+  #       run: cp .env.production .env
+
+  #     - name: 🏗️ Build and push Docker image
+  #       id: build
+  #       uses: docker/build-push-action@v5
+  #       with:
+  #         context: .
+  #         file: .docker/app/Dockerfile
+  #         target: production
+  #         push: true
+  #         tags: ${{ steps.meta.outputs.tags }}
+  #         labels: ${{ steps.meta.outputs.labels }}
+  #         cache-from: type=gha
+  #         cache-to: type=gha,mode=max
+  #         platforms: linux/amd64
+
+  #     - name: 📝 Output image
+  #       id: image
+  #       run: |
+  #         # Use the actual tags from metadata action
+  #         FIRST_TAG=$(echo '${{ steps.meta.outputs.tags }}' | head -n1)
+  #         echo "image=${FIRST_TAG}" >> $GITHUB_OUTPUT
+
+
+  # =======================================================================
+  # Deploy to Production Job
+  # =======================================================================
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: 🚀 Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 🔧 Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: 📋 Add server to known hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.HOST }} >> ~/.ssh/known_hosts
+
+      - name: 🛑 Put application in maintenance mode
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "🛑 Putting application in maintenance mode..."
+            docker compose -f docker-compose.prod.yml exec -T app php artisan down --refresh=15 || true
+          EOF
+
+      - name: 📥 Pull latest changes and update environment
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << EOF
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "📥 Pulling latest changes..."
+
+            # Pull latest code
+            git fetch --all --prune
+            git reset --hard origin/main
+            git clean -fd
+
+            echo "✅ Code updated successfully"
+          EOF
+
+      - name: 🐳 Deploy with Docker Compose
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "🐳 Deploying with Docker Compose..."
+
+
+            # Start new containers with production config
+            docker compose -f docker-compose.prod.yml up -d
+
+            # Wait for containers to be ready with health checks
+            echo "⏳ Waiting for containers to be ready..."
+
+            # Simple fallback function for basic container check
+            check_container_simple() {
+              local service_name=$1
+              local max_attempts=20
+              local attempt=1
+
+              while [ $attempt -le $max_attempts ]; do
+                if docker compose -f docker-compose.prod.yml ps $service_name | grep -q "Up"; then
+                  echo "✅ $service_name is running"
+                  return 0
+                else
+                  echo "⏳ $service_name not ready (attempt $attempt/$max_attempts)"
+                  sleep 3
+                  attempt=$((attempt + 1))
+                fi
+              done
+
+              echo "❌ Timeout waiting for $service_name"
+              return 1
+            }
+
+            # Function to check container health
+            check_container_health() {
+              local service_name=$1
+              local max_attempts=40  # ~3 minutes max
+              local attempt=1
+
+              while [ $attempt -le $max_attempts ]; do
+                # Use docker inspect instead of docker compose ps for more reliable health check
+                local container_id=$(docker compose -f docker-compose.prod.yml ps -q $service_name 2>/dev/null)
+
+                if [ -z "$container_id" ]; then
+                  echo "⏳ $service_name container not found (attempt $attempt/$max_attempts)"
+                  sleep 5
+                  attempt=$((attempt + 1))
+                  continue
+                fi
+
+                # Check if container is running
+                local container_status=$(docker inspect --format='{{.State.Status}}' $container_id 2>/dev/null || echo "not_found")
+
+                if [ "$container_status" != "running" ]; then
+                  echo "⏳ $service_name container status: $container_status (attempt $attempt/$max_attempts)"
+                  sleep 5
+                  attempt=$((attempt + 1))
+                  continue
+                fi
+
+                # Check health status if healthcheck is defined
+                local health_status=$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}no_healthcheck{{end}}' $container_id 2>/dev/null || echo "unknown")
+
+                if [ "$health_status" = "healthy" ] || [ "$health_status" = "no_healthcheck" ]; then
+                  echo "✅ $service_name is ready (status: $container_status, health: $health_status)"
+                  return 0
+                elif [ "$health_status" = "unhealthy" ]; then
+                  echo "❌ $service_name is unhealthy"
+                  return 1
+                else
+                  echo "⏳ $service_name health status: $health_status (attempt $attempt/$max_attempts)"
+                  sleep 5
+                  attempt=$((attempt + 1))
+                fi
+              done
+
+              echo "❌ Timeout waiting for $service_name to become ready"
+              return 1
+            }
+
+            # Check each service health in order of dependency
+            echo "🔍 Checking container health..."
+
+            # Try advanced health check first, fallback to simple check if needed
+            for service in mysql redis app nginx; do
+              echo "Checking $service..."
+              if ! check_container_health "$service"; then
+                echo "⚠️ Advanced health check failed for $service, trying simple check..."
+                if ! check_container_simple "$service"; then
+                  echo "❌ Both health checks failed for $service"
+                  exit 1
+                fi
+              fi
+            done
+
+            echo "✅ Docker deployment completed"
+          EOF
+
+      - name: 🗄️ Run database migrations and optimizations
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "🗄️ Running database migrations and optimizations..."
+            composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-scripts
+            npm install
+            npm run build
+            # Run migrations
+            docker compose -f docker-compose.prod.yml exec -T app php artisan migrate --force
+            # Clear and optimize caches
+            docker compose -f docker-compose.prod.yml exec -T app php artisan optimize
+            docker compose -f docker-compose.prod.yml exec -T app php artisan config:cache
+            docker compose -f docker-compose.prod.yml exec -T app php artisan route:cache
+            docker compose -f docker-compose.prod.yml exec -T app php artisan view:cache
+            docker compose -f docker-compose.prod.yml exec -T app php artisan event:cache
+            docker compose -f docker-compose.prod.yml exec -T app php artisan optimize
+
+            # Storage link (if needed)
+            docker compose -f docker-compose.prod.yml exec -T app php artisan storage:link || true
+
+            echo "✅ Database and cache optimizations completed"
+          EOF
+
+      - name: 🔄 Restart queue workers and services
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "🔄 Restarting services..."
+
+            # Restart supervisor (if using)
+            docker compose -f docker-compose.prod.yml restart supervisor || true
+
+            echo "✅ Services restarted successfully"
+          EOF
+
+      - name: 🔍 Health checks and verification
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "🔍 Running health checks..."
+
+            # Check container status
+            docker compose -f docker-compose.prod.yml ps
+
+            # Basic health check
+            if docker compose -f docker-compose.prod.yml exec -T app php artisan --version >/dev/null 2>&1; then
+              echo "✅ Laravel application is responding"
+            else
+              echo "❌ Laravel application health check failed"
+              exit 1
+            fi
+
+            # Check if website is accessible (adjust URL as needed)
+            if curl -f -s -L http://localhost:8085/health >/dev/null 2>&1; then
+              echo "✅ Website health check passed"
+            else
+              echo "⚠️ Website health check failed (non-critical)"
+            fi
+          EOF
+
+      - name: ✅ Reload nginx
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "✅ Reloading nginx..."
+            docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload
+            echo "🎉 Nginx reloaded successfully!"
+          EOF
+
+      - name: ✅ Bring application online
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "✅ Bringing application back online..."
+            docker compose -f docker-compose.prod.yml exec -T app php artisan up
+            echo "🎉 Deployment completed successfully!"
+          EOF
+
+      - name: 🧹 Cleanup old Docker resources
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            echo "🧹 Cleaning up old Docker resources..."
+
+            # Remove old unused images (keep last 3)
+            docker image prune -a -f --filter "until=72h"
+
+            # Remove old volumes (optional, be careful)
+            # docker volume prune -f --filter "label!=keep"
+
+            echo "✅ Cleanup completed"
+          EOF
+
+      - name: 📢 Deployment Success Notification
+        if: success()
+        run: |
+          echo "🎉 Deployment to production completed successfully!"
+          echo "📅 Deployed at: $(date)"
+          echo "🔗 Commit: ${{ github.sha }}"
+          echo "🚀 Version: ${{ github.ref_name }}-${{ github.sha }}"
+
+      - name: 🚨 Deployment Failure Notification
+        if: failure()
+        run: |
+          echo "❌ Deployment to production failed!"
+          echo "📅 Failed at: $(date)"
+          echo "🔗 Commit: ${{ github.sha }}"
+          echo "⚠️ Please check logs and consider rollback if necessary"
+
+  # =======================================================================
+  # Rollback Job (Manual trigger)
+  # =======================================================================
+  rollback:
+    name: Rollback Deployment
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: 🔧 Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: ↩️ Rollback deployment
+        run: |
+          ssh ${{ secrets.USERNAME }}@${{ secrets.HOST }} << 'EOF'
+            cd ${{ secrets.PROJECT_PATH }}
+            echo "↩️ Rolling back deployment..."
+
+            # Put app in maintenance mode
+            docker compose -f docker-compose.prod.yml exec -T app php artisan down
+
+            # Rollback to previous git commit
+            git log --oneline -n 5
+            echo "Enter the commit hash to rollback to:"
+            # Note: In real scenario, you'd want to pass this as input
+
+            # Restore previous environment
+            if [ -f .env.backup.* ]; then
+              cp $(ls -t .env.backup.* | head -1) .env
+            fi
+
+            # Restart containers
+            docker compose -f docker-compose.prod.yml up -d --force-recreate
+
+            # Bring app back online
+            docker compose -f docker-compose.prod.yml exec -T app php artisan up
+
+            echo "✅ Rollback completed"
+          EOF
